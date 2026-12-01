@@ -10,25 +10,23 @@ import { useMemo, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePokemonTranslation } from "../../../../../../contexts/usePokemonTranslation";
 import { MetaBuildsUsage } from "../../../../../../models/showndown.model";
-import { computeStat } from "../../../../../../utils/stats.utils";
+import { calcStat } from "../../../../../../vendors/smogon/damage-calc-dist/index";
+import { toChampionsStatPoints } from "../../../../../../utils/champions.stats";
 import { t } from "i18next";
 import { FiArrowLeft, FiArrowUp, FiCopy } from "react-icons/fi";
 
 const getMetaEvs = (
   meta: MetaBuildsUsage | undefined,
   isChampionsGame: boolean
-): MetaBuildsUsage["evs"] | MetaBuildsUsage["evs2"] =>
-  isChampionsGame ? meta?.evs2 ?? meta?.evs : meta?.evs ?? meta?.evs2;
-
-const shouldUseChampionsSpreadFormula = (
-  meta: MetaBuildsUsage | undefined,
-  isChampionsGame: boolean
-): boolean => isChampionsGame && !!meta?.evs2;
+): MetaBuildsUsage["evs"] | MetaBuildsUsage["evs2"] => {
+  if (!isChampionsGame) return meta?.evs;
+  return meta?.evs2 ?? (meta?.evs ? toChampionsStatPoints(meta.evs) : undefined);
+};
 
 const PokemonMetaBuilds: React.FC<EditAreaProps> = ({ isAttacker }) => {
   const tabBase = isAttacker ? 320000 : 330000;
-  const { currentGame } = useFormats();
-  const isChampionsGame = currentGame === "Champions";
+  const { calcGen } = useFormats();
+  const isChampionsGame = calcGen === 0;
   // 获取Pokemon状态
   const {
     pokemonSpecies,
@@ -121,10 +119,6 @@ const PokemonMetaBuilds: React.FC<EditAreaProps> = ({ isAttacker }) => {
       ({ item }) => {
         const meta = item.value as MetaBuildsUsage;
         const metaEvs = getMetaEvs(meta, isChampionsGame);
-        const useChampionsSpreadFormula = shouldUseChampionsSpreadFormula(
-          meta,
-          isChampionsGame
-        );
         if (!meta) {
           throw new Error("MetaBuildsUsage is undefined");
         }
@@ -187,30 +181,14 @@ const PokemonMetaBuilds: React.FC<EditAreaProps> = ({ isAttacker }) => {
                   {statOrder.map((statId, idx) => {
                     const base = baseStats[statId] || 0;
                     const ev = metaEvs[statId] || 0;
-                    const main = computeStat({
-                      base,
-                      iv: 31,
-                      ev,
-                      level: 50,
-                      statId: statId as any,
-                      nature: meta.nature,
-                      useChampionsSpreadFormula,
-                    });
+                    const main = calcStat(calcGen, statId, base, 31, ev, 50, meta.nature.name);
                     const isMinus =
                       statId !== "hp" && meta.nature.minus === statId;
                     const isPlus =
                       statId !== "hp" && meta.nature.plus === statId;
-                    const needsParen = isMinus && ev === 0;
+                    const needsParen = !isChampionsGame && isMinus && ev === 0;
                     const zeroIvStat = needsParen
-                      ? computeStat({
-                          base,
-                          iv: 0,
-                          ev,
-                          level: 50,
-                          statId: statId as any,
-                          nature: meta.nature,
-                          useChampionsSpreadFormula,
-                        })
+                      ? calcStat(calcGen, statId, base, 0, ev, 50, meta.nature.name)
                       : undefined;
                     const cls = isPlus
                       ? "ps_meta-color-plus"
@@ -236,7 +214,7 @@ const PokemonMetaBuilds: React.FC<EditAreaProps> = ({ isAttacker }) => {
           </div>
         );
       },
-    [isChampionsGame, pokemonSpecies, translateNature]
+    [calcGen, isChampionsGame, pokemonSpecies, translateNature]
   );
 
   // 创建性格下拉选项数据

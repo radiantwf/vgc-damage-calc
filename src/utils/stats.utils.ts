@@ -23,6 +23,8 @@ export function computeStat(params: ComputeStatParams): number {
   const { base, iv, ev, level, statId, nature, effect, useChampionsSpreadFormula } =
     params;
 
+  if (statId === "hp" && base === 1) return 1;
+
   if (useChampionsSpreadFormula) {
     const normalizedEv = Math.max(0, Math.min(32, Math.floor(ev)));
     if (statId === "hp") {

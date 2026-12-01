@@ -115,8 +115,7 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
     setDisableAutoSelect,
     clearPokemonState,
   } = usePokemonState(side === "attacker");
-  const { currentGen, currentGame } = useFormats();
-  const isChampionsGame = currentGame === "Champions";
+  const { calcGen } = useFormats();
 
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [slots, setSlots] = useState<(TeamSlot | undefined)[]>([undefined]);
@@ -216,30 +215,18 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
         return undefined;
       }
       try {
-        const pokemon = Pokemon.importFromPasteText(currentGen, trimmedText, {
-          useChampionsEVs: isChampionsGame,
-        })[0];
-        return (
-          pokemon?.exportToPasteText({
-            useChampionsEVs: isChampionsGame,
-          })?.trim() || trimmedText
-        );
+        const pokemon = Pokemon.importFromPasteText(calcGen, trimmedText)[0];
+        return pokemon?.exportToPasteText() || trimmedText;
       } catch {
         return trimmedText;
       }
     },
-    [currentGen, isChampionsGame],
+    [calcGen],
   );
 
   const getCurrentExportedPasteText = useCallback((): string | undefined => {
-    return (
-      displayPokemon
-        ?.exportToPasteText({
-          useChampionsEVs: isChampionsGame,
-        })
-        ?.trim() || undefined
-    );
-  }, [displayPokemon, isChampionsGame]);
+    return displayPokemon?.gen.num === calcGen ? displayPokemon.exportToPasteText() : undefined;
+  }, [displayPokemon, calcGen]);
 
   const hasCurrentPokemonChanged = useCallback(
     (savedText?: string): boolean => {
@@ -265,9 +252,7 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
       return undefined;
     }
     try {
-      const pokemon = Pokemon.importFromPasteText(currentGen, pasteText, {
-        useChampionsEVs: isChampionsGame,
-      })[0];
+      const pokemon = Pokemon.importFromPasteText(calcGen, pasteText)[0];
       const pokemonName = pokemon?.species.name;
       const itemName =
         pokemon?.item && pokemon.item !== ShowdownDataService.NoItem.name
@@ -612,9 +597,7 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
 
   const getCurrentTeamSnapshot = (): (TeamSlot | undefined)[] => {
     const snapshot = [...slots];
-    const currentText = displayPokemon?.exportToPasteText({
-      useChampionsEVs: isChampionsGame,
-    });
+    const currentText = getCurrentExportedPasteText();
     if (currentText?.trim()) {
       snapshot[selectedIndex] = buildSlotFromCurrentState(
         currentText,
@@ -718,17 +701,13 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
     }
     return await runExclusive(async () => {
       try {
-        const pokemons = Pokemon.importFromPasteText(currentGen, text, {
-          useChampionsEVs: isChampionsGame,
-        });
+        const pokemons = Pokemon.importFromPasteText(calcGen, text);
         if (!pokemons || pokemons.length === 0) return false;
         const nextSlots: (TeamSlot | undefined)[] = pokemons
           .slice(0, 6)
           .map((pokemon) =>
             buildSlotFromPasteText(
-              pokemon.exportToPasteText({
-                useChampionsEVs: isChampionsGame,
-              }),
+              pokemon.exportToPasteText(),
             ),
           );
         const firstPasteText = nextSlots[0]?.pasteText;
@@ -784,9 +763,10 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
         const texts: string[] = [];
         for (let i = 0; i < snapshot.length; i++) {
           const t = snapshot[i]?.pasteText?.trim();
-          if (t && t.length > 0) {
-            texts.push(t);
-          }
+          if (!t) continue;
+          const [pokemon] = Pokemon.importFromPasteText(calcGen, t);
+          if (!pokemon) return false;
+          texts.push(pokemon.exportToPasteText());
         }
         const finalText = texts.join("\n\n");
         if (!finalText) return false;
@@ -810,17 +790,13 @@ const useTeamLogic = (side: "attacker" | "defender"): TeamState => {
     if (!text) return false;
     return await runExclusive(async () => {
       try {
-        const pokemons = Pokemon.importFromPasteText(currentGen, text, {
-          useChampionsEVs: isChampionsGame,
-        });
+        const pokemons = Pokemon.importFromPasteText(calcGen, text);
         if (!pokemons || pokemons.length === 0) return false;
         const nextSlots: (TeamSlot | undefined)[] = pokemons
           .slice(0, 6)
           .map((pokemon) =>
             buildSlotFromPasteText(
-              pokemon.exportToPasteText({
-              useChampionsEVs: isChampionsGame,
-              }),
+              pokemon.exportToPasteText(),
             ),
           );
         setSelectedIndex(Math.max(0, Math.min(prevIndex, nextSlots.length - 1)));

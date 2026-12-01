@@ -38,35 +38,6 @@ export interface ResultDisplayTextSegment {
   style?: CSSProperties;
 }
 
-const championsActualEvToDisplayEv = (actualEv: number): number => {
-  const normalized = Math.max(0, Math.floor(actualEv));
-  if (normalized === 0) {
-    return 0;
-  }
-  if (normalized <= 4) {
-    return 1;
-  }
-  return Math.floor((normalized + 4) / 8);
-};
-
-const formatChampionsEvText = (evText?: string): string | undefined => {
-  if (!evText || !ShowdownDataService.isChampionsGame()) {
-    return evText;
-  }
-
-  const match = evText.match(/^(\d+)([+-]?)(\s+.*)$/);
-  if (!match) {
-    return evText;
-  }
-
-  const evValue = Number.parseInt(match[1], 10);
-  if (Number.isNaN(evValue)) {
-    return evText;
-  }
-
-  return `${championsActualEvToDisplayEv(evValue)}${match[2]}${match[3]}`;
-};
-
 export class Result extends CalculatorResult {
   _overrideAttackerPokemonName: string | undefined = undefined;
   _overrideDefenderPokemonName: string | undefined = undefined;
@@ -329,11 +300,7 @@ export class Result extends CalculatorResult {
       );
     };
     const pushEvText = (evText?: string) => {
-      const formattedEvText = formatChampionsEvText(evText);
-      if (!formattedEvText) {
-        return;
-      }
-      this.pushEvTokens(formattedEvText, pushText);
+      if (evText) this.pushEvTokens(evText, pushText);
     };
 
     if (rawDesc.attackBoost != null && rawDesc.attackBoost !== 0) {
@@ -990,14 +957,14 @@ export function computeSideMoveResults(
     undefined,
   ];
 
-  if (!atkPokemon || !defPokemon) {
+  if (!atkPokemon || !defPokemon || atkPokemon.gen.num !== defPokemon.gen.num) {
     return results;
   }
 
   for (let idx = 0; idx < 4; idx++) {
     try {
       const move = getMove(idx);
-      if (!move) {
+      if (!move || move.gen.num !== atkPokemon.gen.num) {
         results[idx] = undefined;
         continue;
       }

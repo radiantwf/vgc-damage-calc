@@ -44,6 +44,7 @@ export interface FormatsActions {
 }
 
 export interface UseFormatsDataReturn extends FormatsState, FormatsActions {
+  calcGen: 0 | 9;
   statsReg: string | undefined;
   gameList: string[];
   regList: string[];
@@ -326,6 +327,7 @@ const useFormatsData = (): UseFormatsDataReturn => {
 
   return {
     ...state,
+    calcGen: state.currentGame === "Champions" ? 0 : 9,
     statsReg: checkingStatsReuse ? undefined : state.reusedStats?.reg ?? currentReg,
     gameList,
     regList,

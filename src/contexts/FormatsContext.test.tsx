@@ -12,6 +12,7 @@ jest.mock("../services/showdown.utils/showdown.data.service", () => ({
 
 const regC = "Gen9ChampionsVGC2026RegMC";
 const regD = "Gen9ChampionsVGC2026RegMD";
+const regSV = "Gen9VGC2025RegI";
 const statsRow = { pokemon: "Pikachu", percentage: 0.25, rank: 1 };
 const originalFetch = globalThis.fetch;
 const fetchMock = jest.fn();
@@ -27,13 +28,13 @@ const setup = async ({
   nativeUsage = (_url: string) => response([]),
 } = {}) => {
   const formats = {
-    games: { Gen9ChampionsVGC: "Champions,9" },
+    games: { Gen9ChampionsVGC: "Champions,9", Gen9VGC: "SV,9" },
     regs: {
-      "2026-10": [regC],
+      "2026-10": [regC, regSV],
       "2026-11": [regC],
       ...Object.fromEntries(nativeMonths.map((month) => [month, [regD]])),
     },
-    rules: { [regC]: ["BO1", "BO3"], [regD]: ["BO1", "BO3"] },
+    rules: { [regC]: ["BO1", "BO3"], [regD]: ["BO1", "BO3"], [regSV]: ["BO1"] },
     cutlines: ["1760", "1500"],
   };
   fetchMock.mockImplementation(async (url: string) => {
@@ -104,6 +105,17 @@ it("keeps a manually selected regulation when refreshing the data", async () => 
   expect(result.current.formats.regList[0]).toBe(regD);
   expect(result.current.formats.currentReg).toBe(regC);
   expect(result.current.formats.reusedStats).toBeUndefined();
+});
+
+it("switches the calculator generation without changing the Showdown generation", async () => {
+  const result = await setup();
+  expect(result.current.formats).toMatchObject({ currentGame: "Champions", currentGen: 9, calcGen: 0 });
+  act(() => result.current.formats.setCurrentGame("SV"));
+  expect(result.current.formats).toMatchObject({ currentGame: "SV", currentGen: 9, calcGen: 9 });
+  await waitFor(() => expect(result.current.usage.loading).toBe(false));
+  act(() => result.current.formats.setCurrentGame("Champions"));
+  expect(result.current.formats).toMatchObject({ currentGame: "Champions", currentGen: 9, calcGen: 0 });
+  await waitFor(() => expect(result.current.usage.loading).toBe(false));
 });
 
 it("does not reuse stats when another indexed month, rule or cutline has native data", async () => {

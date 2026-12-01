@@ -8,13 +8,14 @@ import {
   GenderName,
 } from "../vendors/smogon/damage-calc-dist/data/interface";
 import {
-  SPECIES,
   Pokemon as CalculatorPokemon,
   StatsTable,
   StatID,
   Generations,
   Move,
+  toID,
 } from "../vendors/smogon/damage-calc-dist/index";
+import { toChampionsStatPoints } from "../utils/champions.stats";
 
 const statsPasteMap: Record<StatID, string> = {
   hp: "HP",
@@ -25,30 +26,7 @@ const statsPasteMap: Record<StatID, string> = {
   spe: "Spe",
 };
 
-interface PasteTextOptions {
-  useChampionsEVs?: boolean;
-}
-
 const CHAMPIONS_EV_TOTAL = 66;
-
-const championsDisplayEvToActualEv = (displayEv: number): number => {
-  const normalized = Math.max(0, Math.floor(displayEv));
-  if (normalized === 0) {
-    return 0;
-  }
-  return normalized * 8 - 4;
-};
-
-const championsActualEvToDisplayEv = (actualEv: number): number => {
-  const normalized = Math.max(0, Math.floor(actualEv));
-  if (normalized === 0) {
-    return 0;
-  }
-  if (normalized <= 4) {
-    return 1;
-  }
-  return Math.floor((normalized + 4) / 8);
-};
 
 export class Pokemon extends CalculatorPokemon {
   nameProp?: string | undefined;
@@ -57,11 +35,7 @@ export class Pokemon extends CalculatorPokemon {
 
   getMove(
     index: number,
-    options?: Partial<Omit<Move, "ability" | "item" | "species">> & {
-      ability?: string | undefined;
-      item?: string | undefined;
-      species?: string | undefined;
-    }
+    options?: ConstructorParameters<typeof Move>[2]
   ): Move {
     if (this.moves && this.moves[index]) {
       const move = new Move(this.gen, this.moves[index], options);
@@ -70,9 +44,8 @@ export class Pokemon extends CalculatorPokemon {
     return new Move(this.gen, "(No Move)", options);
   }
 
-  public exportToPasteText(options?: PasteTextOptions): string {
+  public exportToPasteText(): string {
     let finalText = "";
-    const useChampionsEVs = options?.useChampionsEVs === true;
 
     // 宝可梦名称和道具
     finalText = this.name + (this.item ? " @ " + this.item : "") + "\n";
@@ -95,10 +68,7 @@ export class Pokemon extends CalculatorPokemon {
       const evsArray: string[] = [];
 
       for (const stat in this.evs) {
-        const rawEv = this.evs[stat as StatID] || 0;
-        const ev = useChampionsEVs
-          ? championsActualEvToDisplayEv(rawEv)
-          : rawEv;
+        const ev = this.evs[stat as StatID] || 0;
         if (ev > 0) {
           evsArray.push(ev + " " + statsPasteMap[stat as StatID]);
         }
@@ -146,10 +116,10 @@ export class Pokemon extends CalculatorPokemon {
   }
 
   static importFromPasteText(
-    gen: number,
+    gen: GenerationNum,
     pasteText: string,
-    options?: PasteTextOptions
   ): Pokemon[] {
+    const generation = Generations.get(gen);
     const rows = pasteText.split("\n");
     const pokemonList: Pokemon[] = [];
 
@@ -162,8 +132,8 @@ export class Pokemon extends CalculatorPokemon {
       const rawName = parsed?.name?.trim();
       if (!rawName) continue;
 
-      const pokemonName = Pokemon.checkExceptions(rawName);
-      if (!pokemonName || !SPECIES[gen][pokemonName]) continue;
+      const species = generation.species.get(toID(Pokemon.checkExceptions(rawName)));
+      if (!species) continue;
 
       let blockEnd = rows.length;
       for (let j = i + 1; j < rows.length; j++) {
@@ -175,21 +145,29 @@ export class Pokemon extends CalculatorPokemon {
       }
       const blockRows = rows.slice(i, blockEnd);
 
-      const currentPoke = new Pokemon(
-        Generations.get(gen as GenerationNum),
-        pokemonName,
-        {
-          level: 50,
-        }
-      );
+      const currentPoke = new Pokemon(generation, species.name, { level: 50 });
 
       if (parsed?.item) currentPoke.item = parsed.item as ItemName;
       if (parsed?.gender) currentPoke.gender = parsed.gender as GenderName;
       currentPoke.nameProp = row;
 
-      Pokemon.parseStats(currentPoke, blockRows, 1, options);
+      Pokemon.parseStats(currentPoke, blockRows, 1);
       Pokemon.parseMoves(currentPoke, blockRows, 0);
-      pokemonList.push(currentPoke);
+      // 用解析后的参数构造最终实例，让 calc 重新生成 rawStats、HP 和默认值。
+      const pokemon = new Pokemon(generation, species.name, {
+        ability: currentPoke.ability,
+        item: currentPoke.item,
+        gender: currentPoke.gender,
+        level: currentPoke.level,
+        nature: currentPoke.nature,
+        teraType: currentPoke.teraType,
+        evs: currentPoke.evs,
+        ivs: currentPoke.ivs,
+        moves: currentPoke.moves,
+      });
+      pokemon.nameProp = currentPoke.nameProp;
+      pokemon.settingTeraType = currentPoke.settingTeraType;
+      pokemonList.push(pokemon);
       i = blockEnd - 1;
     }
     return pokemonList;
@@ -266,7 +244,7 @@ export class Pokemon extends CalculatorPokemon {
     return { name: finalName, item: itemStr as ItemName, gender };
   }
 
-  private static isPokemonHeaderRow(gen: number, row: string): boolean {
+  private static isPokemonHeaderRow(gen: GenerationNum, row: string): boolean {
     if (!row || row.startsWith("-") || row.includes(":")) {
       return false;
     }
@@ -276,7 +254,7 @@ export class Pokemon extends CalculatorPokemon {
       return false;
     }
     const pokemonName = Pokemon.checkExceptions(rawName);
-    return !!pokemonName && !!SPECIES[gen][pokemonName];
+    return !!pokemonName && !!Generations.get(gen).species.get(toID(pokemonName));
   }
 
   /**
@@ -286,11 +264,10 @@ export class Pokemon extends CalculatorPokemon {
     currentPoke: Pokemon,
     rows: string[],
     offset: number,
-    options?: PasteTextOptions
   ): void {
     currentPoke.nature = "Serious";
     currentPoke.level = 50;
-    const useChampionsEVs = options?.useChampionsEVs === true;
+    const isChampions = currentPoke.gen.num === 0;
 
     for (let x = offset; x < offset + 9 && x < rows.length; x++) {
       const currentRow = rows[x] ? rows[x].split(/[/:]/) : [];
@@ -299,9 +276,10 @@ export class Pokemon extends CalculatorPokemon {
 
       switch (currentRow[0].trim()) {
         case "Level":
-          currentPoke.level = parseInt(currentRow[1]?.trim() || "50");
+          if (!isChampions) currentPoke.level = parseInt(currentRow[1]?.trim() || "50");
           break;
-        case "EVs":
+        case "SPs":
+        case "EVs": {
           const evs: StatsTable<number> = {
             hp: 0,
             atk: 0,
@@ -313,27 +291,19 @@ export class Pokemon extends CalculatorPokemon {
           for (let j = 1; j < currentRow.length; j++) {
             const currentEV = currentRow[j].trim().split(" ");
             if (currentEV.length >= 2) {
-              try {
-                const stat = currentEV[1].toLowerCase() as StatID;
-                evs[stat] = parseInt(currentEV[0]);
-              } catch (error) {
-                console.log(error);
-              }
+              const stat = currentEV[1].toLowerCase() as StatID;
+              const points = Number.parseInt(currentEV[0], 10);
+              if (Object.hasOwn(evs, stat) && Number.isFinite(points) && points >= 0) evs[stat] = points;
             }
           }
-          if (useChampionsEVs) {
-            const importedTotal = Object.values(evs).reduce((sum, value) => {
-              return sum + value;
-            }, 0);
-            if (importedTotal <= CHAMPIONS_EV_TOTAL) {
-              for (const stat of Object.keys(evs) as StatID[]) {
-                evs[stat] = championsDisplayEvToActualEv(evs[stat] || 0);
-              }
-            }
-          }
-          currentPoke.evs = evs;
+          const values = Object.values(evs);
+          const legacyEvs = currentRow[0].trim() === "EVs" &&
+            (values.some((value) => value > 32) || values.reduce((sum, value) => sum + value, 0) > CHAMPIONS_EV_TOTAL);
+          currentPoke.evs = isChampions && legacyEvs ? toChampionsStatPoints(evs) : evs;
           break;
-        case "IVs":
+        }
+        case "IVs": {
+          if (isChampions) break;
           const ivs: StatsTable<number> = {
             hp: 31,
             atk: 31,
@@ -355,6 +325,7 @@ export class Pokemon extends CalculatorPokemon {
             currentPoke.ivs = ivs;
           }
           break;
+        }
       }
 
       // 检查特性

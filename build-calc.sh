@@ -1,6 +1,6 @@
 #! /bin/bash
+set -euo pipefail
+
 cd /app/calc
-npm i
-cd ..
-npm i
-node build
+npm ci --ignore-scripts
+npm run compile

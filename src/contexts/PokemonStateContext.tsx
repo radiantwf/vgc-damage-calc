@@ -18,8 +18,10 @@ import { NatureData } from "../vendors/smogon/pokemon-showdown/sim/dex-data";
 import { Pokemon } from "../models/pokemon.calculator.model";
 import { ShowdownDataService } from "../services/showdown.utils/showdown.data.service";
 import {
+  calcStat,
   StatsTable,
   Generations,
+  toID,
 } from "../vendors/smogon/damage-calc-dist/index";
 import { Move } from "../vendors/smogon/damage-calc-dist";
 import {
@@ -28,12 +30,10 @@ import {
   TypeName,
   StatusName,
   SpeciesName,
-  GenerationNum,
   StatID,
 } from "../vendors/smogon/damage-calc-dist/data/interface";
 import { isEvsEqual, MetaBuildsUsage } from "../models/showndown.model";
-import { Natures } from "../vendors/smogon/pokemon-showdown/data/natures";
-import { computeStat } from "../utils/stats.utils";
+import { championsDisplayEvToActualEv, toChampionsStatPoints } from "../utils/champions.stats";
 import { useFormats } from "./FormatsContext";
 
 // 增强能量选项类型
@@ -191,27 +191,8 @@ const DefenderStateContext = createContext<PokemonStateContextType | undefined>(
 
 // 创建通用的状态逻辑Hook
 const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
-  const { currentGen, currentGame } = useFormats();
-  const isChampionsGame = currentGame === "Champions";
-
-  const championsDisplayEvToActualEv = useCallback((displayEv: number): number => {
-    const normalized = Math.max(0, Math.floor(displayEv));
-    if (normalized === 0) {
-      return 0;
-    }
-    return normalized * 8 - 4;
-  }, []);
-
-  const championsActualEvToDisplayEv = useCallback((actualEv: number): number => {
-    const normalized = Math.max(0, Math.floor(actualEv));
-    if (normalized === 0) {
-      return 0;
-    }
-    if (normalized <= 4) {
-      return 1;
-    }
-    return Math.floor((normalized + 4) / 8);
-  }, []);
+  const { calcGen } = useFormats();
+  const isChampionsGame = calcGen === 0;
 
   const createEmptyEvs = useCallback(
     (): StatsTable =>
@@ -237,18 +218,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
       });
       return next;
     },
-    [championsDisplayEvToActualEv, createEmptyEvs]
-  );
-
-  const currentActualTableToChampionsDisplay = useCallback(
-    (actualEvs: StatsTable): StatsTable => {
-      const next = createEmptyEvs();
-      (Object.keys(next) as StatID[]).forEach((statId) => {
-        next[statId] = championsActualEvToDisplayEv(actualEvs[statId] ?? 0);
-      });
-      return next;
-    },
-    [championsActualEvToDisplayEv, createEmptyEvs]
+    [createEmptyEvs]
   );
 
   // 获取 metaBuildsUsageList 从 PokemonMovesetsContext
@@ -499,9 +469,9 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
   );
 
   // 性格
-  const [nature, setNatureState] = useState<NatureData>(Natures["serious"]);
+  const [nature, setNatureState] = useState<NatureData>(() => ShowdownDataService.getNatureByString("serious"));
   const setNature = useCallback((value: NatureData | undefined) => {
-    setNatureState(value || Natures["serious"]);
+    setNatureState(value || ShowdownDataService.getNatureByString("serious"));
   }, []);
 
   // 努力值
@@ -537,7 +507,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
     for (const meta of metaBuildsUsageList || []) {
       const comparableEvs =
         isChampionsGame && meta.evs2
-          ? currentActualTableToChampionsDisplay(evs)
+          ? toChampionsStatPoints(evs)
           : evs;
       const targetMetaEvs =
         isChampionsGame && meta.evs2 ? meta.evs2 : meta.evs;
@@ -549,7 +519,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
       }
     }
     setMetaState(undefined);
-  }, [currentActualTableToChampionsDisplay, evs, isChampionsGame, metaBuildsUsageList, nature]);
+  }, [evs, isChampionsGame, metaBuildsUsageList, nature]);
 
   // 属性增减（boost）
   const [boosts, setBoosts] = useState<StatsExceptHPTable>({
@@ -580,53 +550,23 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
   const [currentHP, setCurrentHPState] = useState<number | undefined>(
     undefined,
   );
+  const baseHP = modifiedBaseStats.hp >= 0 ? modifiedBaseStats.hp : pokemonSpecies?.value.baseStats.hp;
+  const maxHP = baseHP === undefined ? 0 : baseHP === 1 ? 1 : calcStat(
+    calcGen, "hp", baseHP, ivs.hp,
+    isChampionsGame ? toChampionsStatPoints(evs).hp : evs.hp,
+    level,
+  ) * (isDynamaxed ? 2 : 1);
   const setCurrentHP = useCallback((value: number | undefined) => {
-    if (currentHP && currentHP >= maxHP) {
-      setCurrentHP(undefined);
-      return;
-    }
-    setCurrentHPState(value);
-  }, []);
-
-  const [maxHP, setMaxHP] = useState<number>(0);
-
-  useEffect(() => {
-    if (!pokemonSpecies) {
-      setMaxHP(0);
-      return;
-    }
-    if (pokemonSpecies.value.name === "Shedinja") {
-      setMaxHP(1);
-      return;
-    }
-    const max =
-      computeStat({
-        base:
-          modifiedBaseStats.hp >= 0
-            ? modifiedBaseStats.hp
-            : pokemonSpecies.value.baseStats.hp || 0,
-        iv: ivs.hp,
-        ev: evs.hp,
-        level: level,
-        statId: "hp",
-        nature: nature,
-      }) * (isDynamaxed === true ? 2 : 1);
-    setMaxHP(max);
-  }, [pokemonSpecies, modifiedBaseStats, level, evs, ivs, isDynamaxed]);
-
-  useEffect(() => {
-    setCurrentHP(currentHP);
+    setCurrentHPState(value !== undefined && value >= maxHP ? undefined : value);
   }, [maxHP]);
 
   useEffect(() => {
-    if (currentHP) {
-      if (isDynamaxed === true) {
-        setCurrentHP(currentHP * 2);
-      } else {
-        setCurrentHP(Math.floor(currentHP / 2));
-      }
-    }
+    setCurrentHPState((hp) => hp === undefined ? hp : isDynamaxed ? hp * 2 : Math.floor(hp / 2));
   }, [isDynamaxed]);
+
+  useEffect(() => {
+    setCurrentHPState((hp) => hp !== undefined && hp >= maxHP ? undefined : hp);
+  }, [maxHP]);
 
   // 创建updateCalcPokemon回调函数
   const updateCalcPokemon = useCallback(() => {
@@ -638,7 +578,8 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
 
     try {
       // 创建新的CalcPokemon实例
-      const gen = Generations.get(currentGen as GenerationNum);
+      const gen = Generations.get(calcGen);
+      const calcEvs = isChampionsGame ? toChampionsStatPoints(evs) : evs;
       const baseStats: StatsTable<number> = {} as StatsTable<number>;
       for (const stat of Object.keys(
         modifiedBaseStats,
@@ -684,7 +625,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
         nature: nature?.name,
         teraType: isTera ? teraType : undefined,
         curHP: currentHP,
-        evs: evs,
+        evs: calcEvs,
         ivs: ivs,
         isDynamaxed: isDynamaxed,
         status: status || undefined,
@@ -696,7 +637,12 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
             ? boostedStat
             : undefined,
         moves: [move1?.name, move2?.name, move3?.name, move4?.name] as string[],
-        overrides: { baseStats: baseStats },
+        overrides: {
+          name: pokemonSpecies.value.name as SpeciesName,
+          types: pokemonSpecies.value.types as [TypeName] | [TypeName, TypeName],
+          weightkg: pokemonSpecies.value.weightkg,
+          baseStats,
+        },
       });
 
       displayPokemon.settingTeraType = teraType;
@@ -717,7 +663,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
         nature: nature?.name,
         teraType: isTera ? teraType : undefined,
         curHP: currentHP,
-        evs: evs,
+        evs: calcEvs,
         ivs: ivs,
         isDynamaxed: isDynamaxed,
         status: status || undefined,
@@ -729,7 +675,12 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
             ? boostedStat
             : undefined,
         moves: [move1?.name, move2?.name, move3?.name, move4?.name] as string[],
-        overrides: { baseStats: baseStats },
+        overrides: {
+          name: pokemonName as SpeciesName,
+          types: displayPokemon.types,
+          weightkg: pokemonSpecies.value.weightkg,
+          baseStats,
+        },
       });
       calcPokemon.settingTeraType = teraType;
 
@@ -741,7 +692,8 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
       setCalcPokemon(undefined);
     }
   }, [
-    currentGen,
+    calcGen,
+    isChampionsGame,
     pokemonSpecies,
     level,
     ability,
@@ -767,8 +719,8 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
 
   const exportPokemonToClipboard = useCallback(async (): Promise<boolean> => {
     const p = displayPokemon;
-    if (!p) return false;
-    const text = p.exportToPasteText({ useChampionsEVs: isChampionsGame });
+    if (!p || p.gen.num !== calcGen) return false;
+    const text = p.exportToPasteText();
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -778,20 +730,16 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
     } catch {
       return false;
     }
-  }, [displayPokemon, isChampionsGame]);
+  }, [displayPokemon, calcGen]);
 
   const importPokemonFromPasteText = useCallback(
     async (text: string) => {
       try {
         if (!text) return false;
-        const rows = text.split("\n").map((row) => row.trim());
-        const hasExplicitEvs = rows.some((row) => /^EVs\s*:/i.test(row));
         setDisableAutoSelect(true);
         clearMovesetsAutoSelectFlags();
         setMetaState(undefined);
-        const list = Pokemon.importFromPasteText(currentGen, text, {
-          useChampionsEVs: isChampionsGame,
-        });
+        const list = Pokemon.importFromPasteText(calcGen, text);
         const p = list[0];
         if (!p) return false;
         const species = ShowdownDataService.getPokemonSpecies(p.species.name);
@@ -837,7 +785,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
         });
         setPokemonName(species);
         await waitClearPromise;
-        setLevel(50);
+        setLevel(p.level);
         setNatureState(
           ShowdownDataService.getNatureByString(p.nature || "serious"),
         );
@@ -854,7 +802,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
         if (p.settingTeraType) {
           setTeraType(p.settingTeraType);
         }
-        setEvs(hasExplicitEvs && p.evs ? p.evs : createEmptyEvs());
+        setEvs(p.gen.num === 0 ? championsDisplayTableToActual(p.evs) : p.evs);
         if (p.ivs) setIvs(p.ivs);
         setMove1State(ShowdownDataService.getPokemonMoveInfo(p.moves?.[0]));
         setMove2State(ShowdownDataService.getPokemonMoveInfo(p.moves?.[1]));
@@ -867,9 +815,8 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
     },
     [
       clearMovesetsAutoSelectFlags,
-      createEmptyEvs,
-      currentGen,
-      isChampionsGame,
+      calcGen,
+      championsDisplayTableToActual,
       pokemonId,
       setDisableAutoSelect,
       setPokemonName,
@@ -900,45 +847,30 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
       const hits = hitsArray[originalIndex];
       const bp = bpArray[originalIndex];
       const z = zArray[originalIndex];
-      const m = displayPokemon.getMove(originalIndex);
-      if (!m) {
-        return undefined;
-      }
-      if (item && item.name !== "(No Item)") {
-        m.item = item?.name as ItemName;
-      }
-      let overrides: Partial<any> = {
-        ...((ShowdownDataService.getPokemonMoveInfo(
-          m.name
-        ) as Partial<Move> | undefined) ?? {}),
-      };
-
-      m.ability = displayPokemon.ability;
-      if (hits) {
-        m.hits = hits;
-      }
-      if (bp) {
-        if (!overrides) {
-          overrides = { basePower: bp };
-        } else {
-          overrides.basePower = bp;
-        }
-        m.bp = bp;
-      }
-      if (z) {
-        m.useZ = true;
-      }
-      if (teraType === "Stellar") {
-        m.isStellarFirstUse = true;
-      }
-      if (isDynamaxed) {
-        m.useMax = true;
-      }
-      if (criticalHit) {
-        m.isCrit = true;
-      }
-      m.overrides = overrides;
-      return m;
+      const name = displayPokemon.moves[originalIndex];
+      const moveData = name && !displayPokemon.gen.moves.get(toID(name))
+        ? ShowdownDataService.getPokemonMoveInfo(name)
+        : undefined;
+      return displayPokemon.getMove(originalIndex, {
+        ability: displayPokemon.ability,
+        item: displayPokemon.item,
+        species: displayPokemon.name,
+        hits: hits || undefined,
+        useZ: z,
+        useMax: isDynamaxed,
+        isCrit: criticalHit,
+        isStellarFirstUse: teraType === "Stellar",
+        overrides: {
+          ...(moveData && {
+            basePower: moveData.basePower,
+            type: moveData.type as TypeName,
+            category: moveData.category,
+            flags: moveData.flags,
+            multihit: moveData.multihit,
+          }),
+          ...(bp ? { basePower: bp } : {}),
+        },
+      });
     },
     [
       displayPokemon,
@@ -955,6 +887,8 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
       move3z,
       move4z,
       criticalHit,
+      isDynamaxed,
+      teraType,
     ],
   );
 
@@ -991,7 +925,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
     setStatusState(undefined);
     setLevel(50);
     setMetaState(undefined);
-    setNatureState(Natures["serious"]);
+    setNatureState(ShowdownDataService.getNatureByString("serious"));
     setEvs({
       hp: 0,
       atk: 0,
@@ -1023,7 +957,7 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
       spd: 0,
       spe: 0,
     } as StatsExceptHPTable);
-    setCurrentHP(undefined);
+    setCurrentHPState(undefined);
     setBoostedStat("inactive" as BoostedStatOption);
     setSupremeOverlordAlliesFaintedState(0);
     setIntimidateActived(true);

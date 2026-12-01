@@ -47,7 +47,7 @@ curl -X POST 'https://pokestats.top/calc/api/' \
 
 | 字段         | 类型           | 必填 | 默认值                        | 说明                             |
 | ------------ | -------------- | ---- | ----------------------------- | -------------------------------- |
-| `gen`      | number         | 否   | `9`                         | 世代编号。                       |
+| `gen`      | number         | 否   | `9`                         | 世代编号；`0` 使用 Pokémon Champions 原生计算。 |
 | `attacker` | Pokemon object | 是   | 无                            | 攻击方宝可梦。                   |
 | `defender` | Pokemon object | 是   | 无                            | 防御方宝可梦。                   |
 | `move`     | Move object    | 是   | 无                            | 攻击方使用的招式。               |
@@ -70,7 +70,7 @@ curl -X POST 'https://pokestats.top/calc/api/' \
 | `isTera`        | boolean       | 否                       | 提供 `teraType` 时等同启用 | 设置为 `false` 时忽略 `teraType`。                                                                                         |
 | `curHP`         | number        | 否                       | 最大 HP                      | 当前 HP。                                                                                                                      |
 | `currentHP`     | number        | 否                       | 最大 HP                      | `curHP` 的别名；如果两者都提供，优先使用 `curHP`。                                                                         |
-| `evs`           | Stats object  | 否                       | 全部 `0`                   | 努力值。                                                                                                                       |
+| `evs`           | Stats object  | 否                       | 全部 `0`                   | `gen: 0` 时传能力点（SP，每项 0–32）；其他世代传努力值（EV）。 |
 | `ivs`           | Stats object  | 否                       | 全部 `31`                  | 个体值。                                                                                                                       |
 | `boosts`        | Boosts object | 否                       | 全部 `0`                   | 能力阶级。`hp` 会被忽略。                                                                                                    |
 | `status`        | string        | 否                       | 无                           | 异常状态，例如 `"brn"`、`"par"`、`"psn"`、`"tox"`、`"slp"`、`"frz"`。                                              |

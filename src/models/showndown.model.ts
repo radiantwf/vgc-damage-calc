@@ -51,7 +51,7 @@ export class ShowdownFormats {
     for (const [key, value] of Object.entries(gameData)) {
       const splits = value.split(",");
       games.set(key, splits[0]);
-      gens.set(key, Number(splits[1]));
+      gens.set(splits[0], Number(splits[1]));
     }
 
     const regsData = json.regs as Record<string, string[]>;

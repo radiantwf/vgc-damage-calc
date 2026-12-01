@@ -14,9 +14,9 @@ import {
   StatID,
   StatIDExceptHP,
 } from "../../../../../../vendors/smogon/damage-calc-dist/data/interface";
+import { calcStat } from "../../../../../../vendors/smogon/damage-calc-dist/index";
 import { ShowdownDataService } from "../../../../../../services/showdown.utils/showdown.data.service";
 import { NatureData } from "../../../../../../vendors/smogon/pokemon-showdown/sim/dex-data";
-import { computeStat } from "../../../../../../utils/stats.utils";
 import { useTranslation } from "react-i18next";
 import { AppPinyin } from "../../../../../../utils/app.pinyin";
 import { useLanguage } from "../../../../../../contexts/LanguageContext";
@@ -28,6 +28,7 @@ const CHAMPIONS_EV_STEP = 1;
 const STANDARD_EV_TOTAL = 508;
 const STANDARD_EV_MAX = 252;
 const STANDARD_EV_STEP = 4;
+const statOrder: StatID[] = ["hp", "atk", "def", "spa", "spd", "spe"];
 
 const championsDisplayEvToActualEv = (displayEv: number): number => {
   const normalized = Math.max(0, Math.floor(displayEv));
@@ -51,14 +52,13 @@ const championsActualEvToDisplayEv = (actualEv: number): number => {
 const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
   const { t, i18n } = useTranslation();
   const { language } = useLanguage();
-  const { currentGame } = useFormats();
-  const isChampionsGame = currentGame === "Champions";
+  const { calcGen } = useFormats();
+  const isChampionsGame = calcGen === 0;
   // 获取Pokemon状态
   const {
     pokemonSpecies,
     isDynamaxed,
     level,
-    setLevel,
     nature,
     setNature,
     evs,
@@ -90,8 +90,6 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
   const skipExitOnNatureChangeRef = useRef<boolean>(false);
   const arrowEVChangeRef = useRef<Partial<Record<StatID, boolean>>>({});
 
-  // 定义属性顺序
-  const statOrder: StatID[] = ["hp", "atk", "def", "spa", "spd", "spe"];
   const evTotalLimit = isChampionsGame ? CHAMPIONS_EV_TOTAL : STANDARD_EV_TOTAL;
   const evPerStatMax = isChampionsGame ? CHAMPIONS_EV_MAX : STANDARD_EV_MAX;
   const evStep = isChampionsGame ? CHAMPIONS_EV_STEP : STANDARD_EV_STEP;
@@ -147,7 +145,7 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
     return statOrder.reduce((sum, statId) => {
       return sum + actualEvToDisplayEv(evs[statId] ?? 0);
     }, 0);
-  }, [actualEvToDisplayEv, evs, statOrder]);
+  }, [actualEvToDisplayEv, evs]);
 
   const remainingEvs = useMemo(() => {
     return evTotalLimit - totalDisplayedEvs;
@@ -272,15 +270,10 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
         return;
       }
 
-      const ev = evs[statId] ?? 0;
-      const currentKey = computeStat({
-        base: baseStats[statId === "hp" ? "hp" : statId],
-        iv: 31,
-        ev,
-        level: level,
-        statId,
-        nature: statId !== "hp" ? nature : undefined,
-      });
+      const currentKey = calcStat(
+        calcGen, statId, baseStats[statId], 31,
+        actualEvToDisplayEv(evs[statId] ?? 0), level, nature?.name,
+      );
       let usage = chaosStatMap.get(currentKey) || 0;
       if (!usage || usage === 0) {
         const keys = Array.from(chaosStatMap.keys());
@@ -312,7 +305,7 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
     setEvUsagePercentMap(nextUsage);
     setEvLowerPercentMap(nextLower);
     setEvHigherPercentMap(nextHigher);
-  }, [chaosSpread2, evs, nature]);
+  }, [chaosSpread2, evs, nature, calcGen, level, actualEvToDisplayEv, baseStats]);
 
   const NatureDisplayContentFC = useMemo(
     () => (props: { item: DropdownItem }) => {
@@ -430,11 +423,11 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
       const base = actualBaseStats[statId] || 0;
       const iv = ivs[statId] || 0;
       const ev = evs[statId] || 0;
-      stats[statId] = computeStat({ base, iv, ev, level, statId, nature });
+      stats[statId] = calcStat(calcGen, statId, base, iv, actualEvToDisplayEv(ev), level, nature?.name);
     });
 
     return stats;
-  }, [actualBaseStats, ivs, evs, level, nature, statOrder]);
+  }, [actualBaseStats, ivs, evs, level, nature, calcGen, actualEvToDisplayEv]);
 
   // 处理性格选择事件
   const handleNatureChange = useCallback(
@@ -678,7 +671,8 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
             )}
             <div className="ps_ta-row-iv">
               <NumberInput
-                value={ivs[statId]}
+                value={isChampionsGame ? 31 : ivs[statId]}
+                disabled={isChampionsGame}
                 step={1}
                 min={0}
                 max={31}
@@ -724,25 +718,12 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
                   const startEV = clamp(currentEV);
                   const base = baseStats[statId];
                   const iv = ivs[statId] ?? 31;
-                  const currentStat = computeStat({
-                    base,
-                    iv,
-                    ev: displayEvToActualEv(startEV),
-                    level,
-                    statId: statId,
-                    nature: statId !== "hp" ? nature : undefined,
-                  });
+                  const statAt = (ev: number) => calcStat(calcGen, statId, base, iv, ev, level, nature?.name);
+                  const currentStat = statAt(startEV);
 
                   if (direction === "up") {
                     for (let ev = startEV + step; ev <= max; ev += step) {
-                      const nextStat = computeStat({
-                        base,
-                        iv,
-                        ev: displayEvToActualEv(ev),
-                        level,
-                        statId: statId,
-                        nature: statId !== "hp" ? nature : undefined,
-                      });
+                      const nextStat = statAt(ev);
                       if (nextStat > currentStat) return ev;
                     }
                     return max;
@@ -750,14 +731,7 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
                     let firstChangeEv: number | undefined = undefined;
                     let targetStat: number | undefined = undefined;
                     for (let ev = startEV - step; ev >= min; ev -= step) {
-                      const nextStat = computeStat({
-                        base,
-                        iv,
-                        ev: displayEvToActualEv(ev),
-                        level,
-                        statId: statId,
-                        nature: statId !== "hp" ? nature : undefined,
-                      });
+                      const nextStat = statAt(ev);
                       if (nextStat < currentStat) {
                         firstChangeEv = ev;
                         targetStat = nextStat;
@@ -768,14 +742,7 @@ const PokemonStatsTable: React.FC<EditAreaProps> = ({ isAttacker }) => {
                       return min;
                     let bestEv = firstChangeEv;
                     for (let ev = bestEv - step; ev >= min; ev -= step) {
-                      const statAtEv = computeStat({
-                        base,
-                        iv,
-                        ev: displayEvToActualEv(ev),
-                        level,
-                        statId: statId,
-                        nature: statId !== "hp" ? nature : undefined,
-                      });
+                      const statAtEv = statAt(ev);
                       if (statAtEv === targetStat) {
                         bestEv = ev;
                       } else {

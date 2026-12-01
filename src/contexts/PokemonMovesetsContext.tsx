@@ -20,6 +20,7 @@ import { SpeciesData } from "../vendors/smogon/pokemon-showdown/sim/dex-species"
 import { useFormats } from "./FormatsContext";
 import { usePokemonUsage } from "./PokemonUsageContext";
 import { computeStat } from "../utils/stats.utils";
+import { championsActualEvToDisplayEv } from "../utils/champions.stats";
 
 interface PokemonMovesetsContextType {
   disableAutoSelect: boolean;
@@ -157,7 +158,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
   const [error, setError] = useState<string | null>(null);
 
   const lastMovesetsParamsRef = useRef<string>("");
-  const { currentReg, statsReg, currentRule, currentMonthTag, currentCutline, checkingStatsReuse } =
+  const { currentReg, statsReg, currentRule, currentMonthTag, currentCutline, checkingStatsReuse, calcGen } =
     useFormats();
   const [rootFormeSpecies, setRootFormeSpecies] = useState<
     { value: SpeciesData } | undefined
@@ -492,11 +493,13 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
       }
 
       const level = 50;
-      const useChampionsSpreadFormula = row.ev2 !== undefined;
+      const useChampionsSpreadFormula = calcGen === 0;
       stats = computeStat({
         base: baseStats[tag],
         iv: 31,
-        ev: row.ev2 ?? row.ev ?? 0,
+        ev: useChampionsSpreadFormula
+          ? row.ev2 ?? championsActualEvToDisplayEv(row.ev ?? 0)
+          : row.ev ?? 0,
         level,
         statId: tag,
         effect: row.effect,
@@ -508,7 +511,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
     });
 
     return spreads;
-  }, [species, chaosSpread2Data]);
+  }, [species, chaosSpread2Data, calcGen]);
 
   return {
     disableAutoSelect,

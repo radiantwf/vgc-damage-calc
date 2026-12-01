@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import { useAttackerState, useDefenderState } from "./PokemonStateContext";
 import { useField, useFieldSide } from "./FieldContext";
+import { useFormats } from "./FormatsContext";
 // 使用本地扩展的 Result（包含文本方法）
 import { Pokemon } from "../models/pokemon.calculator.model";
 import {
@@ -55,6 +56,7 @@ export const DamageComputeProvider: React.FC<DamageComputeProviderProps> = ({
   children,
 }) => {
   const attacker = useAttackerState();
+  const { calcGen } = useFormats();
   const defender = useDefenderState();
 
   const { getField } = useField();
@@ -124,6 +126,10 @@ export const DamageComputeProvider: React.FC<DamageComputeProviderProps> = ({
       const defPokemon = isAttackerSide
         ? defender.calcPokemon
         : attacker.calcPokemon;
+      // 游戏切换时，两侧对象可能还没按新世代重建。
+      if (atkPokemon?.gen.num !== calcGen || defPokemon?.gen.num !== calcGen) {
+        return [undefined, undefined, undefined, undefined];
+      }
       const defPokemonSpecies = isAttackerSide
         ? defender.pokemonSpecies
         : attacker.pokemonSpecies;
@@ -151,6 +157,7 @@ export const DamageComputeProvider: React.FC<DamageComputeProviderProps> = ({
       return rets;
     },
     [
+      calcGen,
       attacker.calcPokemon,
       defender.calcPokemon,
       attacker.pokemonSpecies,
