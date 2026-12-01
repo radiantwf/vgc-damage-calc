@@ -5,6 +5,7 @@
   "game": "Game",
   "reg": "Format",
   "month": "Month",
+    "reusedStatsMonth": "{{month}} (Reused)",
   "rule": "Rule",
   "cutline": "Cutline",
   "language": "Language",

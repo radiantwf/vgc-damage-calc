@@ -157,7 +157,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
   const [error, setError] = useState<string | null>(null);
 
   const lastMovesetsParamsRef = useRef<string>("");
-  const { currentReg, currentRule, currentMonthTag, currentCutline } =
+  const { currentReg, statsReg, currentRule, currentMonthTag, currentCutline, checkingStatsReuse } =
     useFormats();
   const [rootFormeSpecies, setRootFormeSpecies] = useState<
     { value: SpeciesData } | undefined
@@ -232,6 +232,13 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
 
   useEffect(() => {
     let cancelled = false;
+    if (checkingStatsReuse) {
+      lastMovesetsParamsRef.current = "";
+      setEmptyMovesets();
+      resetUsageListUpdatedFlags();
+      setLoading(false);
+      return;
+    }
     if (!rootFormeSpecies) {
       if (disableAutoSelectRef.current) {
         disableAutoSelectRef.current = false;
@@ -252,14 +259,15 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
       ? selectedSpeciesName || rootSpeciesName
       : rootSpeciesName;
     const formatParams = [
-      currentReg || "",
+      statsReg || "",
       currentRule || "",
       currentMonthTag || "",
       currentCutline || "",
+      currentReg,
     ];
     const paramsKey = JSON.stringify([...formatParams, movesetsPokemonName]);
     const hasSelectionParams = Boolean(
-      currentReg &&
+      statsReg &&
         currentRule &&
         currentMonthTag &&
         currentCutline
@@ -271,7 +279,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
       try {
         const previousParams = JSON.parse(previousParamsKey);
         if (Array.isArray(previousParams)) {
-          previousFormatParamsKey = JSON.stringify(previousParams.slice(0, 4));
+          previousFormatParamsKey = JSON.stringify(previousParams.slice(0, formatParams.length));
         }
       } catch {
         previousFormatParamsKey = "";
@@ -330,7 +338,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
           chaosSpread2,
         ] = await Promise.all([
           statsService.getMovesetsData(
-            currentReg || "",
+            statsReg || "",
             currentRule || "",
             currentMonthTag || "",
             currentCutline || "",
@@ -338,7 +346,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
             MovesetType.Item
           ),
           statsService.getMovesetsData(
-            currentReg || "",
+            statsReg || "",
             currentRule || "",
             currentMonthTag || "",
             currentCutline || "",
@@ -346,7 +354,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
             MovesetType.Move
           ),
           statsService.getMovesetsData(
-            currentReg || "",
+            statsReg || "",
             currentRule || "",
             currentMonthTag || "",
             currentCutline || "",
@@ -354,7 +362,7 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
             MovesetType.TeraType
           ),
           statsService.getMovesetsData(
-            currentReg || "",
+            statsReg || "",
             currentRule || "",
             currentMonthTag || "",
             currentCutline || "",
@@ -362,14 +370,14 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
             MovesetType.Ability
           ),
           statsService.getChaosSpreads1Data(
-            currentReg || "",
+            statsReg || "",
             currentRule || "",
             currentMonthTag || "",
             currentCutline || "",
             pokemon
           ),
           statsService.getChaosSpreads2Data(
-            currentReg || "",
+            statsReg || "",
             currentRule || "",
             currentMonthTag || "",
             currentCutline || "",
@@ -449,6 +457,8 @@ const usePokemonMovesetsLogic = (pokemonId?: string) => {
     };
   }, [
     currentReg,
+    statsReg,
+    checkingStatsReuse,
     currentRule,
     currentMonthTag,
     currentCutline,

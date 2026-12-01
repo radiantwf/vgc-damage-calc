@@ -28,6 +28,7 @@ const FormatsWidget: React.FC<FormatsWidgetProps> = ({ className = "" }) => {
     currentMonthTag,
     currentRule,
     currentCutline,
+    reusedStats,
     showdownFormats,
     setCurrentGame,
     setCurrentReg,
@@ -50,7 +51,9 @@ const FormatsWidget: React.FC<FormatsWidgetProps> = ({ className = "" }) => {
   }));
 
   const monthDropdownItems: DropdownItem[] = monthTagList.map((month) => ({
-    key: month,
+    key: reusedStats
+      ? t("reusedStatsMonth", { month })
+      : month,
     value: month,
   }));
 

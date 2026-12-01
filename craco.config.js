@@ -3,6 +3,34 @@ const TerserPlugin = require("terser-webpack-plugin");
 module.exports = {
   webpack: {
     configure: (webpackConfig, { env, paths }) => {
+      // react-scripts defaults ForkTsCheckerWebpackPlugin to a 2 GB worker.
+      // This project exceeds that while TypeScript builds its program, so the
+      // checker must be configured directly; NODE_OPTIONS only affects the
+      // parent build process.
+      const typeChecker = webpackConfig.plugins.find(
+        (plugin) => plugin.constructor.name === "ForkTsCheckerWebpackPlugin"
+      );
+
+      if (typeChecker) {
+        typeChecker.options.typescript = {
+          ...typeChecker.options.typescript,
+          memoryLimit: 4096,
+        };
+        const existingIssueOptions = typeChecker.options.issue || {};
+        const existingExcludes = existingIssueOptions.exclude
+          ? Array.isArray(existingIssueOptions.exclude)
+            ? existingIssueOptions.exclude
+            : [existingIssueOptions.exclude]
+          : [];
+        typeChecker.options.issue = {
+          ...existingIssueOptions,
+          exclude: [
+            ...existingExcludes,
+            { file: "**/src/vendors/**/*" },
+          ],
+        };
+      }
+
       if (env === "production") {
         // 确保 optimization 和 minimizer 存在
         if (!webpackConfig.optimization) {

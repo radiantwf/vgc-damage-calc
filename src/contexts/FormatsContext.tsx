@@ -9,10 +9,16 @@ import React, {
 import { ShowdownFormats } from "../models/showndown.model";
 import { ShowdownDataService } from "../services/showdown.utils/showdown.data.service";
 import { usagesService } from "../services/usages.service";
+import { regulationStatsReuse } from "../config/regulationStatsReuse";
 
 const defaultGen = 9;
 const defaultGame = "Champions";
 ShowdownDataService.setCurrentGameEnv(defaultGame, defaultGen);
+
+interface ReusedStats {
+  reg: string;
+  month: string;
+}
 
 export interface FormatsState {
   showdownFormats: ShowdownFormats | undefined;
@@ -22,6 +28,8 @@ export interface FormatsState {
   currentMonthTag: string | undefined;
   currentRule: string | undefined;
   currentCutline: string | undefined;
+  reusedStats: ReusedStats | undefined;
+  checkingStatsReuse: boolean;
   loading: boolean;
   error: string | undefined;
 }
@@ -36,6 +44,7 @@ export interface FormatsActions {
 }
 
 export interface UseFormatsDataReturn extends FormatsState, FormatsActions {
+  statsReg: string | undefined;
   gameList: string[];
   regList: string[];
   monthTagList: string[];
@@ -57,7 +66,13 @@ const getRegListByGame = (
   if (!formats || !game) {
     return [];
   }
-  return formats.gameRegs.get(game) || [];
+  const regs = formats.gameRegs.get(game) || [];
+  const priorityRegs = Object.keys(regulationStatsReuse).filter(
+    (reg) =>
+      formats.getGame(reg) === game &&
+      (regs.includes(reg) || getReuseCandidate(formats, reg)),
+  );
+  return [...priorityRegs, ...regs.filter((reg) => !priorityRegs.includes(reg))];
 };
 
 const getGameByReg = (
@@ -68,13 +83,7 @@ const getGameByReg = (
     return undefined;
   }
 
-  for (const [game, regs] of formats.gameRegs) {
-    if (regs.includes(reg)) {
-      return game;
-    }
-  }
-
-  return undefined;
+  return formats.getGame(reg);
 };
 
 const getGenByGame = (
@@ -83,6 +92,54 @@ const getGenByGame = (
 ): number => {
   return formats?.getGen(game) || defaultGen;
 };
+
+function getReuseCandidate(
+  formats?: ShowdownFormats,
+  reg?: string,
+): ReusedStats | undefined {
+  if (!formats || !reg) return undefined;
+  const sourceReg = regulationStatsReuse[reg];
+  const game = formats.getGame(reg);
+  if (!sourceReg || sourceReg === reg || !game || formats.getGame(sourceReg) !== game) {
+    return undefined;
+  }
+  const month = formats.getYyyyMMList(sourceReg)?.[0];
+  return month ? { reg: sourceReg, month } : undefined;
+}
+
+function getStatsOptions(state: FormatsState) {
+  const { showdownFormats, currentReg, reusedStats } = state;
+  return {
+    monthTagList: reusedStats
+      ? [reusedStats.month]
+      : showdownFormats?.getYyyyMMList(currentReg) || [],
+    ruleList: showdownFormats?.getRuleList(reusedStats?.reg ?? currentReg) || [],
+    cutlineList: showdownFormats?.cutlineList || [],
+  };
+}
+
+function selectStats(state: FormatsState): FormatsState {
+  const { monthTagList, ruleList, cutlineList } = getStatsOptions(state);
+  const keepOrFirst = (list: string[], value?: string) =>
+    value && list.includes(value) ? value : list[0];
+  return {
+    ...state,
+    currentMonthTag: keepOrFirst(monthTagList, state.currentMonthTag),
+    currentRule: keepOrFirst(ruleList, state.currentRule),
+    currentCutline: keepOrFirst(cutlineList, state.currentCutline),
+  };
+}
+
+function selectRegStats(state: FormatsState): FormatsState {
+  const { showdownFormats, currentReg } = state;
+  const candidate = getReuseCandidate(showdownFormats, currentReg);
+  const hasIndexedMonths = Boolean(showdownFormats?.getYyyyMMList(currentReg)?.length);
+  return selectStats({
+    ...state,
+    reusedStats: hasIndexedMonths ? undefined : candidate,
+    checkingStatsReuse: Boolean(hasIndexedMonths && candidate),
+  });
+}
 
 const useFormatsData = (): UseFormatsDataReturn => {
   const [state, setState] = useState<FormatsState>({
@@ -93,64 +150,70 @@ const useFormatsData = (): UseFormatsDataReturn => {
     currentMonthTag: undefined,
     currentRule: undefined,
     currentCutline: undefined,
+    reusedStats: undefined,
+    checkingStatsReuse: false,
     loading: false,
     error: undefined,
   });
 
   const gameList = getGameList(state.showdownFormats);
   const regList = getRegListByGame(state.showdownFormats, state.currentGame);
-  const monthTagList =
-    state.showdownFormats?.getYyyyMMList(state.currentReg || undefined) || [];
-  const ruleList =
-    state.showdownFormats?.getRuleList(state.currentReg || undefined) || [];
-  const cutlineList = state.showdownFormats?.cutlineList || [];
+  const { monthTagList, ruleList, cutlineList } = getStatsOptions(state);
+
+  const { showdownFormats, currentReg, checkingStatsReuse } = state;
+  useEffect(() => {
+    if (!checkingStatsReuse || !showdownFormats || !currentReg) return;
+    const months = showdownFormats.getYyyyMMList(currentReg) || [];
+    const rules = showdownFormats.getRuleList(currentReg) || [];
+    let cancelled = false;
+
+    const check = async () => {
+      const hasNativeStats = await usagesService.hasShowdownStats(
+        currentReg,
+        months,
+        rules,
+        showdownFormats.cutlineList,
+      );
+      if (cancelled) return;
+      setState((prev) => {
+        if (prev.currentReg !== currentReg || prev.showdownFormats !== showdownFormats) {
+          return prev;
+        }
+        return selectStats({
+          ...prev,
+          checkingStatsReuse: false,
+          reusedStats:
+            hasNativeStats === false
+              ? getReuseCandidate(showdownFormats, currentReg)
+              : undefined,
+        });
+      });
+    };
+    void check();
+    return () => {
+      cancelled = true;
+    };
+  }, [checkingStatsReuse, currentReg, showdownFormats]);
 
   const setCurrentReg = useCallback(
     (reg: string | undefined) => {
-      if (reg === state.currentReg) return;
-      if (!state.showdownFormats) return;
-      if (reg && !state.showdownFormats.regs.includes(reg)) return;
-
       setState((prev) => {
+        if (reg === prev.currentReg || !prev.showdownFormats) return prev;
         const currentGame = reg
           ? getGameByReg(prev.showdownFormats, reg)
           : prev.currentGame;
+        if (reg && !getRegListByGame(prev.showdownFormats, currentGame).includes(reg)) return prev;
         const currentGen = getGenByGame(prev.showdownFormats, currentGame);
         ShowdownDataService.setCurrentGameEnv(currentGame, currentGen, reg);
-        const newState = {
+        return selectRegStats({
           ...prev,
           currentGame,
           currentReg: reg,
           currentGen,
-        };
-        const newMonthTagList =
-          prev.showdownFormats?.getYyyyMMList(reg || undefined) || [];
-        if (
-          !(
-            prev.currentMonthTag &&
-            newMonthTagList.includes(prev.currentMonthTag)
-          )
-        ) {
-          newState.currentMonthTag =
-            newMonthTagList.length > 0 ? newMonthTagList[0] : undefined;
-        }
-
-        const newRuleList =
-          prev.showdownFormats?.getRuleList(reg || undefined) || [];
-        if (!newRuleList.includes(prev.currentRule || "")) {
-          newState.currentRule =
-            newRuleList.length > 0 ? newRuleList[0] : undefined;
-        }
-
-        const newCutlineList = prev.showdownFormats?.cutlineList || [];
-        if (!newCutlineList.includes(prev.currentCutline || "")) {
-          newState.currentCutline =
-            newCutlineList.length > 0 ? newCutlineList[0] : undefined;
-        }
-        return newState;
+        });
       });
     },
-    [state.currentReg, state.showdownFormats]
+    []
   );
 
   const setCurrentGame = useCallback(
@@ -177,31 +240,24 @@ const useFormatsData = (): UseFormatsDataReturn => {
 
   const setCurrentMonthTag = useCallback(
     (monthTag: string | undefined) => {
-      if (monthTag === state.currentMonthTag) return;
-      if (!state.showdownFormats) return;
-
-      const availableMonthTags =
-        state.showdownFormats.getYyyyMMList(state.currentReg || undefined) ||
-        [];
-      if (monthTag && !availableMonthTags.includes(monthTag)) return;
-
-      setState((prev) => ({ ...prev, currentMonthTag: monthTag }));
+      setState((prev) => {
+        if (!prev.showdownFormats || monthTag === prev.currentMonthTag) return prev;
+        if (monthTag && !getStatsOptions(prev).monthTagList.includes(monthTag)) return prev;
+        return { ...prev, currentMonthTag: monthTag };
+      });
     },
-    [state.currentMonthTag, state.currentReg, state.showdownFormats]
+    []
   );
 
   const setCurrentRule = useCallback(
     (rule: string | undefined) => {
-      if (rule === state.currentRule) return;
-      if (!state.showdownFormats) return;
-
-      const availableRules =
-        state.showdownFormats.getRuleList(state.currentReg || undefined) || [];
-      if (rule && !availableRules.includes(rule)) return;
-
-      setState((prev) => ({ ...prev, currentRule: rule }));
+      setState((prev) => {
+        if (!prev.showdownFormats || rule === prev.currentRule) return prev;
+        if (rule && !getStatsOptions(prev).ruleList.includes(rule)) return prev;
+        return { ...prev, currentRule: rule };
+      });
     },
-    [state.currentRule, state.currentReg, state.showdownFormats]
+    []
   );
 
   const setCurrentCutline = useCallback(
@@ -250,25 +306,7 @@ const useFormatsData = (): UseFormatsDataReturn => {
             currentGen,
             currentReg,
           );
-          const monthTags = formats.getYyyyMMList(currentReg);
-          const rules = formats.getRuleList(currentReg);
-          const cutlines = formats.cutlineList;
-
-          newState.currentGame = currentGame;
-          newState.currentReg = currentReg;
-          newState.currentGen = currentGen;
-          newState.currentMonthTag =
-            prev.currentMonthTag && monthTags?.includes(prev.currentMonthTag)
-              ? prev.currentMonthTag
-              : monthTags?.[0];
-          newState.currentRule =
-            prev.currentRule && rules?.includes(prev.currentRule)
-              ? prev.currentRule
-              : rules?.[0];
-          newState.currentCutline =
-            prev.currentCutline && cutlines.includes(prev.currentCutline)
-              ? prev.currentCutline
-              : cutlines[0];
+          return selectRegStats({ ...newState, currentGame, currentReg, currentGen });
         }
 
         return newState;
@@ -288,6 +326,7 @@ const useFormatsData = (): UseFormatsDataReturn => {
 
   return {
     ...state,
+    statsReg: checkingStatsReuse ? undefined : state.reusedStats?.reg ?? currentReg,
     gameList,
     regList,
     monthTagList,

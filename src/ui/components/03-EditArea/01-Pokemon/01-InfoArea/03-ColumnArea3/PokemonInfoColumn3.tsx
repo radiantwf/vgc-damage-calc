@@ -1,6 +1,5 @@
 import React, { useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-// @ts-ignore
 import "./PokemonInfoColumn3.css";
 import EditAreaProps from "../../../Props/EditAreaProps";
 import { usePokemonTranslation } from "../../../../../../contexts/usePokemonTranslation";
@@ -22,7 +21,7 @@ import { TypeName } from "../../../../../../vendors/smogon/damage-calc-dist/data
 import { ItemData } from "../../../../../../vendors/smogon/pokemon-showdown/sim/dex-items";
 
 const isItemAvailable = (itemData: ItemData): boolean =>
-  itemData.isNonstandard == null || itemData.isNonstandard === "";
+  itemData.isNonstandard == null;
 
 const PokemonInfoColumn3: React.FC<EditAreaProps> = ({ isAttacker }) => {
   const tabBase = isAttacker ? 320000 : 330000;

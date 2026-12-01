@@ -13,8 +13,8 @@ import { Items as ChampionsItems } from "../../vendors/smogon/pokemon-showdown/d
 import { Learnsets as ChampionsLearnsets } from "../../vendors/smogon/pokemon-showdown/data/mods/champions/learnsets";
 import { Moves as ChampionsMoves } from "../../vendors/smogon/pokemon-showdown/data/mods/champions/moves";
 import { FormatsData as ChampionsFormatsData } from "../../vendors/smogon/pokemon-showdown/data/mods/champions/formats-data";
-import { Items as ChampionsMaItems } from "../../vendors/smogon/pokemon-showdown/data/mods/championsregma/items";
-import { FormatsData as ChampionsMaFormatsData } from "../../vendors/smogon/pokemon-showdown/data/mods/championsregma/formats-data";
+// import { Items as ChampionsMaItems } from "../../vendors/smogon/pokemon-showdown/data/mods/championsregma/items";
+// import { FormatsData as ChampionsMaFormatsData } from "../../vendors/smogon/pokemon-showdown/data/mods/championsregma/formats-data";
 import {
   AbilityData,
   AbilityDataTable,
@@ -160,15 +160,15 @@ export class ShowdownDataService {
         ShowdownDataService.rawLearnsetsCache =
           ShowdownDataService.mergeTables(ChampionsLearnsets);
         switch (ShowdownDataService.currentReg) {
-          case "Gen9ChampionsVGC2026RegMA":
-            ShowdownDataService.rawItemsCache = ShowdownDataService.mergeTables(
-              BaseItems,
-              ChampionsItems,
-              ChampionsMaItems,
-            );
-            ShowdownDataService.rawModdedSpeciesFormatsCache =
-              ChampionsMaFormatsData;
-            break;
+          // case "Gen9ChampionsVGC2026RegMA":
+          //   ShowdownDataService.rawItemsCache = ShowdownDataService.mergeTables(
+          //     BaseItems,
+          //     ChampionsItems,
+          //     ChampionsMaItems,
+          //   );
+          //   ShowdownDataService.rawModdedSpeciesFormatsCache =
+          //     ChampionsMaFormatsData;
+          //   break;
           default:
             ShowdownDataService.rawItemsCache = ShowdownDataService.mergeTables(
               BaseItems,

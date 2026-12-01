@@ -87,7 +87,12 @@
 }
 
 .fw-month-dropdown {
-  width: 180px;
+  width: 230px;
+}
+
+/* 展开菜单沿用控件宽度；预留空间给月份、复用标识和下拉按钮。 */
+.fw-month-dropdown-searchable {
+  min-width: 160px;
 }
 
 .fw-rule-dropdown {

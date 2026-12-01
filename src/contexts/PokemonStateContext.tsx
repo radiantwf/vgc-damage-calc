@@ -913,7 +913,6 @@ const usePokemonStateLogic = (pokemonId: string): PokemonStateContextType => {
         ) as Partial<Move> | undefined) ?? {}),
       };
 
-      m.species = displayPokemon.species.name as SpeciesName;
       m.ability = displayPokemon.ability;
       if (hits) {
         m.hits = hits;

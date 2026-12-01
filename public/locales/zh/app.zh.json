@@ -5,6 +5,7 @@
   "game": "游戏",
   "reg": "赛制",
   "month": "月份",
+  "reusedStatsMonth": "{{month}}（复用）",
   "rule": "规则",
   "cutline": "分数线",
   "language": "语言",

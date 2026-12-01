@@ -1,4 +1,4 @@
-import HttpClient from "./http-client";
+import HttpClient, { HttpError } from "./http-client";
 import AppConstants from "../utils/app.constants";
 import {
   ShowdownFormats,
@@ -47,6 +47,40 @@ export class UsagesService {
     }
   }
 
+  private async fetchShowdownUsage(format: string, rule: string, tag: string, cutline: string) {
+    const url = `${UsagesService._apiURL}/${tag}/${format.toLowerCase()}${
+      rule.toLowerCase() === "bo3" ? "bo3" : ""
+    }/${cutline}/usage`;
+    const { data } = await this.httpClient.get<Record<string, unknown>[]>(url);
+    if (!Array.isArray(data)) throw new Error("Invalid Showdown usage response");
+    return data;
+  }
+
+  // 只在确认所有已索引的组合都没有数据时返回 false；请求失败不等于没有数据。
+  async hasShowdownStats(
+    format: string,
+    months: string[],
+    rules: string[],
+    cutlines: string[],
+  ): Promise<boolean | undefined> {
+    if (!rules.length || !cutlines.length) return undefined;
+    let inconclusive = false;
+    for (const month of months) {
+      const results = await Promise.all(rules.flatMap((rule) =>
+        cutlines.map(async (cutline) => {
+          try {
+            return (await this.fetchShowdownUsage(format, rule, month, cutline)).length > 0;
+          } catch (error) {
+            return error instanceof HttpError && error.status === 404 ? false : undefined;
+          }
+        }),
+      ));
+      if (results.includes(true)) return true;
+      inconclusive ||= results.includes(undefined);
+    }
+    return inconclusive ? undefined : false;
+  }
+
   /**
    * 获取Showdown使用率数据
    * @param format 格式
@@ -74,13 +108,7 @@ export class UsagesService {
     }
 
     try {
-      const url = `${
-        UsagesService._apiURL
-      }/${tag}/${format.toLowerCase()}${
-        rule.toLowerCase() === "bo3" ? "bo3" : ""
-      }/${cutline}/usage`;
-      const response = await this.httpClient.get<unknown[]>(url);
-      const data = response.data as Array<Record<string, unknown>>;
+      const data = await this.fetchShowdownUsage(format, rule, tag, cutline);
 
       data.forEach((row) => {
         usageList.push({

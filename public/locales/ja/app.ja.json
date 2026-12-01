@@ -5,6 +5,7 @@
     "game": "ゲーム",
     "reg": "フォーマット",
     "month": "月",
+    "reusedStatsMonth": "{{month}}（流用）",
     "rule": "ルール",
     "cutline": "ボーダー",
     "language": "言語",

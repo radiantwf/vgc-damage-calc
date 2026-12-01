@@ -3,7 +3,6 @@ import React, {
   useContext,
   useEffect,
   useCallback,
-  useRef,
   useState,
   ReactNode,
   useMemo,
@@ -51,36 +50,36 @@ export const PokemonUsageProvider: React.FC<{ children: ReactNode }> = ({
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const lastParamsRef = useRef<string>("");
-  const { currentReg, currentRule, currentMonthTag, currentCutline } =
+  const { currentReg, statsReg, currentRule, currentMonthTag, currentCutline, checkingStatsReuse } =
     useFormats();
 
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
-      if (!currentReg || !currentRule || !currentMonthTag || !currentCutline) {
-        setLoading(true);
+      if (!statsReg || !currentRule || !currentMonthTag || !currentCutline) {
+        setPokemonUsageList([]);
+        setPokemonUsageParamsKey("");
+        setPokemonUsageListUpdatedState([false, false]);
+        setError(null);
+        setLoading(checkingStatsReuse);
         return;
       }
       const paramsKey = JSON.stringify([
-        currentReg || "",
-        currentRule || "",
-        currentMonthTag || "",
-        currentCutline || "",
+        statsReg,
+        currentRule,
+        currentMonthTag,
+        currentCutline,
+        currentReg,
       ]);
-      if (lastParamsRef.current === paramsKey) {
-        return;
-      }
-      lastParamsRef.current = paramsKey;
       setLoading(true);
       setError(null);
       try {
         const statsService = new UsagesService();
         const usageData = await statsService.getShowdownUsage(
-          currentReg || "",
-          currentRule || "",
-          currentMonthTag || "",
-          currentCutline || ""
+          statsReg,
+          currentRule,
+          currentMonthTag,
+          currentCutline,
         );
         if (!cancelled) {
           setPokemonUsageList(usageData);
@@ -108,7 +107,7 @@ export const PokemonUsageProvider: React.FC<{ children: ReactNode }> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentReg, currentRule, currentMonthTag, currentCutline]);
+  }, [currentReg, statsReg, currentRule, currentMonthTag, currentCutline, checkingStatsReuse]);
 
   const value: PokemonUsageContextType = {
     pokemonUsageList,
@@ -117,7 +116,7 @@ export const PokemonUsageProvider: React.FC<{ children: ReactNode }> = ({
     pokemonUsageListUpdatedDefender,
     setPokemonUsageListUpdatedAttacker,
     setPokemonUsageListUpdatedDefender,
-    loading,
+    loading: loading || checkingStatsReuse,
     error,
   };
 
