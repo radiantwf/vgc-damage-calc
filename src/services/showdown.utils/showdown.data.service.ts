@@ -1,4 +1,5 @@
 import AppConstants from "../../utils/app.constants";
+import { getCrushGripBasePower } from "../../utils/crush-grip";
 import { Abilities as BaseAbilities } from "../../vendors/smogon/pokemon-showdown/data/abilities";
 import { Items as BaseItems } from "../../vendors/smogon/pokemon-showdown/data/items";
 import { Learnsets as BaseLearnsets } from "../../vendors/smogon/pokemon-showdown/data/learnsets";
@@ -799,7 +800,16 @@ export class ShowdownDataService {
     move: Move,
     field?: Field,
   ): Result {
+    const crushGripBP = gen === 0 ? getCrushGripBasePower(move, defender) : undefined;
+    if (crushGripBP !== undefined) {
+      // Champions' damage engine lacks the dynamic power case present in the main series.
+      move = move.clone();
+      move.overrides = { ...move.overrides, basePower: crushGripBP };
+    }
     const base = CalculatorCalculate(gen, attacker, defender, move, field);
+    if (crushGripBP !== undefined) {
+      base.rawDesc.moveBP = crushGripBP;
+    }
     // 将第三方计算结果包装为本地扩展的 Result，以便统一从 Result 内获取展示文本
     return new Result(
       base.gen,

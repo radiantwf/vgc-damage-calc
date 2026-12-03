@@ -12,6 +12,7 @@ import { usePokemonState } from "../../../../../../contexts/PokemonStateContext"
 import { AppPinyin, normalizeString } from "../../../../../../utils";
 import { useLanguage } from "../../../../../../contexts/LanguageContext";
 import { getTypeColor } from "../../../../../../utils/type.colors";
+import { getCrushGripBasePower } from "../../../../../../utils/crush-grip";
 import { MoveData } from "../../../../../../vendors/smogon/damage-calc-dist/data/moves";
 import NumberInput from "../../../../../widgets/NumberInput/NumberInput";
 
@@ -27,6 +28,7 @@ const PokemonInfoColumn4: React.FC<EditAreaProps> = ({ isAttacker }) => {
   // 使用新的Pokemon状态管理
   const {
     pokemonSpecies,
+    getMove,
     move1,
     setMove1,
     move2,
@@ -54,6 +56,17 @@ const PokemonInfoColumn4: React.FC<EditAreaProps> = ({ isAttacker }) => {
     move4BP,
     setMove4BP,
   } = usePokemonState(isAttacker);
+  const { calcPokemon: opponent } = usePokemonState(!isAttacker);
+  const [move1Power, move2Power, move3Power, move4Power] = [
+    move1,
+    move2,
+    move3,
+    move4,
+  ].map((move, index) =>
+    (move?.name === "Crush Grip"
+      ? getCrushGripBasePower(getMove(index), opponent)
+      : undefined) ?? move?.basePower,
+  );
 
   const [editingPower1, setEditingPower1] = React.useState(false);
   const [editingPower2, setEditingPower2] = React.useState(false);
@@ -448,8 +461,8 @@ const PokemonInfoColumn4: React.FC<EditAreaProps> = ({ isAttacker }) => {
                 />
               ) : move1BP ? (
                 move1BP.toString()
-              ) : move1?.basePower ? (
-                move1.basePower.toString()
+              ) : move1Power ? (
+                move1Power.toString()
               ) : (
                 ""
               )}
@@ -523,8 +536,8 @@ const PokemonInfoColumn4: React.FC<EditAreaProps> = ({ isAttacker }) => {
                 />
               ) : move2BP ? (
                 move2BP.toString()
-              ) : move2?.basePower ? (
-                move2.basePower.toString()
+              ) : move2Power ? (
+                move2Power.toString()
               ) : (
                 ""
               )}
@@ -597,8 +610,8 @@ const PokemonInfoColumn4: React.FC<EditAreaProps> = ({ isAttacker }) => {
                 />
               ) : move3BP ? (
                 move3BP.toString()
-              ) : move3?.basePower ? (
-                move3.basePower.toString()
+              ) : move3Power ? (
+                move3Power.toString()
               ) : (
                 ""
               )}
@@ -671,8 +684,8 @@ const PokemonInfoColumn4: React.FC<EditAreaProps> = ({ isAttacker }) => {
                 />
               ) : move4BP ? (
                 move4BP.toString()
-              ) : move4?.basePower ? (
-                move4.basePower.toString()
+              ) : move4Power ? (
+                move4Power.toString()
               ) : (
                 ""
               )}
